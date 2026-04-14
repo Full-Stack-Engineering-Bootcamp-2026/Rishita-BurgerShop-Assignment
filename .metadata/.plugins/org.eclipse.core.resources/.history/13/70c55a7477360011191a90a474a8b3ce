@@ -1,0 +1,196 @@
+package com.example.backend.service;
+
+import com.example.backend.dto.*;
+import com.example.backend.exception.ResourceNotFoundException;
+import com.example.backend.model.*;
+import com.example.backend.repository.ComboRepository;
+import com.example.backend.repository.OrderRepository;
+import com.example.backend.repository.ProductRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class BillingService {
+
+    private final ProductRepository productRepository;
+    private final ComboRepository comboRepository;
+    private final OrderRepository orderRepository;
+
+    @Transactional
+    public BillResponse checkout(CheckoutRequest request) {
+
+        // ── Step 1: Merge duplicate productIds (sum their quantities) ──────
+        Map<Long, Integer> quantities = new LinkedHashMap<>();
+        for (CartItemRequest item : request.getItems()) {
+            quantities.merge(item.getProductId(), item.getQuantity(), Integer::sum);
+        }
+
+        // ── Step 2: Validate merged quantities are within 1–9 ─────────────
+        for (Map.Entry<Long, Integer> entry : quantities.entrySet()) {
+            int qty = entry.getValue();
+            if (qty < 1 || qty > 9) {
+                throw new com.example.backend.exception.ValidationException(
+                    "Merged quantity " + qty + " for productId " + entry.getKey() +
+                    " is out of range [1, 9]."
+                );
+            }
+        }
+
+        // ── Step 3: Validate all productIds exist ──────────────────────────
+        Map<Long, Product> productMap = new HashMap<>();
+        for (Long productId : quantities.keySet()) {
+            Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                    "Product not found with id: " + productId));
+            productMap.put(productId, product);
+        }
+
+        // ── Step 4: Compute actual total ───────────────────────────────────
+        BigDecimal actualTotal = BigDecimal.ZERO;
+        List<BillLineItem> actualBreakdown = new ArrayList<>();
+
+        for (Map.Entry<Long, Integer> entry : quantities.entrySet()) {
+            Product p = productMap.get(entry.getKey());
+            BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(entry.getValue()));
+            actualTotal = actualTotal.add(lineTotal);
+            actualBreakdown.add(BillLineItem.builder()
+                .description(p.getName() + " ×" + entry.getValue())
+                .amount(lineTotal)
+                .type("ITEM")
+                .build());
+        }
+
+        // ── Step 5: Greedy combo optimization ─────────────────────────────
+        // remaining tracks how many of each product are still available
+        Map<Long, Integer> remaining = new HashMap<>(quantities);
+        BigDecimal optimizedTotal = BigDecimal.ZERO;
+        List<String> appliedCombos = new ArrayList<>();
+        List<BillLineItem> optimizedBreakdown = new ArrayList<>();
+
+        // Load combos with their products in one query (avoid N+1)
+        List<Combo> combos = comboRepository.findAllWithProducts();
+
+        // Sort combos by savings descending (best deal first)
+        combos.sort((a, b) -> {
+            BigDecimal savingsA = comboActualPrice(a).subtract(a.getComboPrice());
+            BigDecimal savingsB = comboActualPrice(b).subtract(b.getComboPrice());
+            return savingsB.compareTo(savingsA);
+        });
+
+        for (Combo combo : combos) {
+            // Build required-quantity map for this combo
+            // (handles edge case of repeated products in one combo)
+            Map<Long, Integer> required = new HashMap<>();
+            for (Product cp : combo.getProducts()) {
+                required.merge(cp.getId(), 1, Integer::sum);
+            }
+
+            // How many full times can this combo be applied?
+            int times = Integer.MAX_VALUE;
+            for (Map.Entry<Long, Integer> req : required.entrySet()) {
+                int available = remaining.getOrDefault(req.getKey(), 0);
+                times = Math.min(times, available / req.getValue());
+            }
+
+            if (times > 0) {
+                // Deduct from remaining
+                for (Map.Entry<Long, Integer> req : required.entrySet()) {
+                    remaining.merge(req.getKey(), -(times * req.getValue()), Integer::sum);
+                }
+
+                BigDecimal comboLineTotal = combo.getComboPrice().multiply(BigDecimal.valueOf(times));
+                optimizedTotal = optimizedTotal.add(comboLineTotal);
+
+                String label = combo.getName() + (times > 1 ? " ×" + times : "");
+                appliedCombos.add(label);
+                optimizedBreakdown.add(BillLineItem.builder()
+                    .description("🎁 " + label)
+                    .amount(comboLineTotal)
+                    .type("COMBO")
+                    .build());
+
+                log.info("Applied combo '{}' × {} — saves ₹{}",
+                    combo.getName(), times,
+                    comboActualPrice(combo).subtract(combo.getComboPrice())
+                        .multiply(BigDecimal.valueOf(times)));
+            }
+        }
+
+        // Price leftover items individually
+        for (Map.Entry<Long, Integer> entry : remaining.entrySet()) {
+            if (entry.getValue() > 0) {
+                Product p = productMap.get(entry.getKey());
+                BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(entry.getValue()));
+                optimizedTotal = optimizedTotal.add(lineTotal);
+                optimizedBreakdown.add(BillLineItem.builder()
+                    .description(p.getName() + " ×" + entry.getValue())
+                    .amount(lineTotal)
+                    .type("ITEM")
+                    .build());
+            }
+        }
+
+        BigDecimal savings = actualTotal.subtract(optimizedTotal);
+
+        // ── Step 6: Persist the order ──────────────────────────────────────
+        Order order = Order.builder()
+            .userName(request.getName())
+            .email(request.getEmail())
+            .actualBill(actualTotal)
+            .optimizedBill(optimizedTotal)
+            .appliedCombos(appliedCombos)
+            .createdAt(LocalDateTime.now())
+            .build();
+
+        List<OrderItem> orderItems = quantities.entrySet().stream()
+            .map(entry -> {
+                Product p = productMap.get(entry.getKey());
+                return OrderItem.builder()
+                    .order(order)
+                    .productId(p.getId())
+                    .productName(p.getName())
+                    .quantity(entry.getValue())
+                    .unitPrice(p.getPrice())
+                    .build();
+            })
+            .collect(Collectors.toList());
+
+        order.setOrderItems(orderItems);
+        Order saved = orderRepository.save(order);
+
+        log.info("💾 Order #{} saved — actualTotal={} optimizedTotal={} savings={}",
+            saved.getId(), actualTotal, optimizedTotal, savings);
+
+        // ── Step 7: Return response ────────────────────────────────────────
+        return BillResponse.builder()
+            .orderId(saved.getId())
+            .userName(request.getName())
+            .email(request.getEmail())
+            .actualTotal(actualTotal)
+            .optimizedTotal(optimizedTotal)
+            .savings(savings)
+            .appliedCombos(appliedCombos)
+            .breakdown(actualBreakdown)
+            .optimizedBreakdown(optimizedBreakdown)
+            .build();
+    }
+
+    /**
+     * Computes the sum of individual product prices in a combo.
+     * Used to calculate savings = actualPrice - comboPrice.
+     */
+    private BigDecimal comboActualPrice(Combo combo) {
+        return combo.getProducts().stream()
+            .map(Product::getPrice)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+}

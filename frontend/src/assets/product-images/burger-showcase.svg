@@ -1,0 +1,22 @@
+<svg width="1200" height="800" viewBox="0 0 1200 800" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1200" height="800" fill="#F9E6CC"/>
+  <ellipse cx="600" cy="728" rx="340" ry="40" fill="#D2B38D" opacity="0.4"/>
+  <circle cx="1008" cy="132" r="84" fill="#FFD36B" opacity="0.7"/>
+  <path d="M261 476C261 385.977 333.977 313 424 313H776C866.023 313 939 385.977 939 476V488H261V476Z" fill="#F0A339"/>
+  <path d="M290 466C290 391.442 350.442 331 425 331H775C849.558 331 910 391.442 910 466V477H290V466Z" fill="#F7B64A"/>
+  <ellipse cx="390" cy="384" rx="11" ry="8" fill="#FFF4CF"/>
+  <ellipse cx="510" cy="360" rx="11" ry="8" fill="#FFF4CF"/>
+  <ellipse cx="602" cy="388" rx="11" ry="8" fill="#FFF4CF"/>
+  <ellipse cx="708" cy="358" rx="11" ry="8" fill="#FFF4CF"/>
+  <ellipse cx="810" cy="385" rx="11" ry="8" fill="#FFF4CF"/>
+  <rect x="283" y="480" width="634" height="30" rx="15" fill="#71391F"/>
+  <path d="M281 491H919C908 547 861 581 808 581H392C339 581 292 547 281 491Z" fill="#6FB24A"/>
+  <path d="M301 517C353 494 403 502 452 521C500 540 548 548 602 540C659 531 702 495 764 495C812 495 851 516 899 512C882 551 843 581 808 581H392C352 581 316 558 301 517Z" fill="#58A03B"/>
+  <path d="M279 538H921L882 586H318L279 538Z" fill="#F6D65D"/>
+  <path d="M301 552H899L869 594H331L301 552Z" fill="#FFE074"/>
+  <rect x="286" y="590" width="628" height="38" rx="19" fill="#894220"/>
+  <path d="M248 630C248 607.909 265.909 590 288 590H912C934.091 590 952 607.909 952 630V641C952 698.99 904.99 746 847 746H353C295.01 746 248 698.99 248 641V630Z" fill="#E59C34"/>
+  <path d="M277 635C277 615.118 293.118 599 313 599H887C906.882 599 923 615.118 923 635V641C923 684.078 888.078 719 845 719H355C311.922 719 277 684.078 277 641V635Z" fill="#F2AA40"/>
+  <path d="M356 246C405 198 488 171 600 171C711 171 793 198 844 248" stroke="#C67E30" stroke-width="18" stroke-linecap="round" opacity="0.38"/>
+  <text x="600" y="126" text-anchor="middle" fill="#7A3B1D" font-size="56" font-family="Segoe UI, Arial, sans-serif" font-weight="700">Burger Fresh</text>
+</svg>

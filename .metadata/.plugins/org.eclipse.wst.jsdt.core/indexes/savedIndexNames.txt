@@ -1,0 +1,6 @@
+INDEX VERSION 1.4+/home/rishita.pathak@ad.mindbowser.com/LMSCourses/main/.metadata/.plugins/org.eclipse.wst.jsdt.core/indexes
+1476245916.index
+1650246896.index
+3953533865.index
+2700109920.index
+1053445816.index

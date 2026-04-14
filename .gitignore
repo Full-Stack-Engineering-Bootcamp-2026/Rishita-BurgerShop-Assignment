@@ -1,0 +1,13 @@
+# Node (frontend)
+frontend/node_modules
+frontend/dist
+
+# Backend (Java / Spring Boot)
+backend/target
+backend/*.log
+
+# Environment files
+.env
+
+# OS files
+.DS_Store
